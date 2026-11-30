@@ -1,4 +1,4 @@
-/* ── 김지완 AI 오피스 · app.js (공개 배포판) ──────────────────
+/* ── AI 오피스 · app.js (공개 배포판) ──────────────────
    · 토큰 없음 : 금액을 가린 스냅샷(data.js)으로 모든 화면 동작
    · 토큰 있음 : 비공개 Hub 의 office/assets/data.js 를 읽어 실제 값으로 다시 그리고,
                  office/rooms/{roomId}.json 으로 방 채팅을 주고받는다.
@@ -658,7 +658,7 @@
       "room_file: office/rooms/" + key + ".json",
       "message_id: " + msg.id,
       "Assignee: " + assignees,
-      "source: 김지완 AI 오피스 · 회의실 채팅",
+      "source: AI 오피스 · 회의실 채팅",
       "---",
       "",
       "# 오더 — " + room.name,
@@ -865,12 +865,12 @@
       "room_file: " + roomFilePath(room.id),
       isOrder ? "assignees: [" + mentions.join(", ") + "]" : "mentions: [" + mentions.join(", ") + "]",
       "created: " + t.iso,
-      "source: 김지완 AI 오피스",
+      "source: AI 오피스",
       "---",
       "",
       "# " + (isOrder ? "오더" : "메모") + " — " + room.name,
       "",
-      "- 작성: 김지완 (" + t.date + " " + t.hhmm + " KST)",
+      "- 작성: 지완 (" + t.date + " " + t.hhmm + " KST)",
       "- 방 역할: " + room.role,
       ""
     ].join("\n");

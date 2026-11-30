@@ -1,4 +1,4 @@
-/* 김지완 AI 오피스 — 공개용 스냅샷 (금액·개인 일정 마스킹)
+/* AI 오피스 — 공개용 스냅샷 (금액·개인 일정 마스킹)
  * 이 파일은 공개 페이지에 실리는 기본값입니다. 실제 수익 금액·포인트 잔액·
  * 개별 프로젝트/일정 상세는 들어 있지 않습니다.
  *
@@ -11,8 +11,8 @@ window.OFFICE_DATA = {
     builtAt: "2026-11-30 16:48 KST",
     repo: "kimgemji/Hub",
     branch: "main",
-    owner: "김지완",
-    appName: "김지완 AI 오피스",
+    owner: "지완",
+    appName: "AI 오피스",
     masked: true
   },
 

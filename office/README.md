@@ -1,4 +1,4 @@
-# 김지완 AI 오피스 · 공개판 (`/office/`)
+# AI 오피스 · 공개판 (`/office/`)
 
 `https://kimgemji.github.io/office/` — 정적 페이지 하나로 동작하는 개인 업무 공간입니다.
 외부 라이브러리·CDN·분석 도구는 쓰지 않고, 빌드 과정도 없습니다.
