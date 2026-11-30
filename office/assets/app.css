@@ -1564,6 +1564,7 @@ body.is-live .public-note { display: none; }
 .fr-mode[aria-checked="true"] b { color: var(--brown); }
 .fr-mode:focus-visible { outline: 2px solid #C9A87C; outline-offset: 2px; }
 
+.fr-fixedrow[hidden] { display: none; }
 .fr-fixedrow { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; flex-wrap: wrap; }
 .fr-fixedrow label { font-size: 12px; color: var(--muted); }
 .fr-fixedrow select {

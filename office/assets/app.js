@@ -1491,16 +1491,17 @@
     if (!box) return;
     var c = frCounts();
     var alive = c.total - c.exhausted;
+    var unknownAll = c.unknown === c.total;
     box.innerHTML = "";
-    box.appendChild(frKpi("살아있는 슬롯", alive + " / " + c.total,
-      c.unknown === c.total ? "아직 확인 전" : (c.exhausted ? c.exhausted + "개는 오늘 소진" : "소진 없음"), true));
+    box.appendChild(frKpi("살아있는 슬롯", unknownAll ? "—" : (alive + " / " + c.total),
+      unknownAll ? "러너를 돌리면 채워집니다" : (c.exhausted ? c.exhausted + "개는 오늘 소진" : "소진 없음"), true));
     box.appendChild(frKpi("오늘 소진 (✕)", String(c.exhausted), "KST 00:00 에 복구"));
     box.appendChild(frKpi("오늘 시도", String(c.used), "건너뛴 슬롯 제외"));
     var left = frUntilReset();
     box.appendChild(frKpi("자정까지", frHMS(left), "일일 카운터 리셋"));
 
     var badge = $("#frBadge");
-    if (badge) badge.textContent = alive + "/" + c.total;
+    if (badge) badge.textContent = unknownAll ? "미확인" : (alive + "/" + c.total);
   }
 
   function renderFreerunFlow() {
