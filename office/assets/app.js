@@ -914,7 +914,7 @@
 
   /* ── 화면: 탭 ─────────────────────────────────────── */
   function setView(name, opts) {
-    var allowed = ["map", "rooms", "dash", "cal", "ledger", "connect"];
+    var allowed = ["map", "rooms", "dash", "cal", "ledger", "freerun", "connect"];
     if (allowed.indexOf(name) < 0) name = "rooms";
     state.view = name;
     $$(".tab").forEach(function (b) {
@@ -929,6 +929,7 @@
     try { localStorage.setItem(LS_VIEW, name); } catch (e) { /* noop */ }
     if (name === "ledger") animateBars();
     if (name === "connect") renderFiles();
+    if (name === "freerun") { renderFreerun(); if (state.token) loadFreerunStatus(); }
     if (name === "rooms" && state.token) loadRoom(state.roomId, { silent: true });
     if (!opts || !opts.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1394,6 +1395,417 @@
   }
 
   /* ── 화면: 연결 ───────────────────────────────────── */
+  /* ── 화면: FreeRun 30단 상태판 ────────────────────────
+     · 스냅샷(D.freerun)만 있어도 30단 구조를 그리고 상태는 '미확인'으로 둔다.
+     · 토큰이 있으면 Hub 의 office/data/freerun-status.json 을 읽어 실제 상태로 다시 그린다.
+     · 지시를 적어 '오더로 보내기'를 누르면 orders/ 에 Route: freerun 오더를 커밋한다.
+     ------------------------------------------------------------ */
+  var LS_FR_MODE = "jiwan-office-freerun-mode";
+  var LS_FR_MODEL = "jiwan-office-freerun-model";
+  var frLive = { status: null, byRank: {}, on: false, timer: null };
+
+  function frSnap() { return D.freerun || null; }
+
+  function frModes() { var f = frSnap(); return (f && f.modes) || []; }
+  function frTiers() { var f = frSnap(); return (f && f.tiers) || []; }
+  function frSlots() { var f = frSnap(); return (f && f.slots) || []; }
+
+  function frModeGet() {
+    var saved = null;
+    try { saved = localStorage.getItem(LS_FR_MODE); } catch (e) { saved = null; }
+    var ok = frModes().some(function (m) { return m.id === saved; });
+    return ok ? saved : "auto";
+  }
+  function frModeSet(id) {
+    try { localStorage.setItem(LS_FR_MODE, id); } catch (e) { /* noop */ }
+  }
+  function frModelGet() {
+    var saved = null;
+    try { saved = localStorage.getItem(LS_FR_MODEL); } catch (e) { saved = null; }
+    var has = frSlots().some(function (s) { return s.id === saved; });
+    return has ? saved : (frSlots()[0] || {}).id || "";
+  }
+  function frModelSet(id) {
+    try { localStorage.setItem(LS_FR_MODEL, id); } catch (e) { /* noop */ }
+  }
+
+  function frSlotStatus(rank) {
+    if (frLive.on && frLive.byRank[rank]) return frLive.byRank[rank].status || "unknown";
+    var f = frSnap();
+    if (!f || !f.status) return "unknown";
+    return f.status[rank] || "unknown";
+  }
+  function frSlotUsed(rank) {
+    if (frLive.on && frLive.byRank[rank]) return frLive.byRank[rank].used || 0;
+    var f = frSnap();
+    if (!f || !f.used) return 0;
+    return f.used[rank] || 0;
+  }
+  function frSlotNote(rank) {
+    if (frLive.on && frLive.byRank[rank]) return frLive.byRank[rank].note || "";
+    return "";
+  }
+
+  var FR_STATUS_LABEL = { idle: "대기", ready: "사용중", exhausted: "✕ 소진", unknown: "미확인" };
+
+  function frUntilReset() {
+    var n = kstNow();
+    var hh = parseInt(n.hhmmss.slice(0, 2), 10);
+    var mm = parseInt(n.hhmmss.slice(2, 4), 10);
+    var ss = parseInt(n.hhmmss.slice(4, 6), 10);
+    return 86400 - (hh * 3600 + mm * 60 + ss);
+  }
+  function frHMS(sec) {
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + "시간 " + m + "분";
+    return m + "분";
+  }
+
+  function frCounts() {
+    var slots = frSlots();
+    var out = { total: slots.length, exhausted: 0, ready: 0, idle: 0, unknown: 0, used: 0 };
+    slots.forEach(function (s) {
+      var st = frSlotStatus(s.rank);
+      if (st === "exhausted") out.exhausted++;
+      else if (st === "ready") out.ready++;
+      else if (st === "idle") out.idle++;
+      else out.unknown++;
+      out.used += frSlotUsed(s.rank);
+    });
+    return out;
+  }
+
+  function frKpi(label, value, sub, accent) {
+    var box = h("div", "kpi" + (accent ? " accent" : ""));
+    box.appendChild(h("div", "k-label", label));
+    var v = h("div", "k-value");
+    v.appendChild(document.createTextNode(value));
+    box.appendChild(v);
+    if (sub) box.appendChild(h("div", "k-sub", sub));
+    return box;
+  }
+
+  function renderFreerunKpis() {
+    var box = $("#frKpis");
+    if (!box) return;
+    var c = frCounts();
+    var alive = c.total - c.exhausted;
+    box.innerHTML = "";
+    box.appendChild(frKpi("살아있는 슬롯", alive + " / " + c.total,
+      c.unknown === c.total ? "아직 확인 전" : (c.exhausted ? c.exhausted + "개는 오늘 소진" : "소진 없음"), true));
+    box.appendChild(frKpi("오늘 소진 (✕)", String(c.exhausted), "KST 00:00 에 복구"));
+    box.appendChild(frKpi("오늘 시도", String(c.used), "건너뛴 슬롯 제외"));
+    var left = frUntilReset();
+    box.appendChild(frKpi("자정까지", frHMS(left), "일일 카운터 리셋"));
+
+    var badge = $("#frBadge");
+    if (badge) badge.textContent = alive + "/" + c.total;
+  }
+
+  function renderFreerunFlow() {
+    var box = $("#frFlow");
+    if (!box) return;
+    box.innerHTML = "";
+    var steps = [
+      ["지시", "회의실 · 이 화면"],
+      ["오더", "orders/ (Route: freerun)"],
+      ["러너", "run_order.py · 데스크톱"],
+      ["순위", "1 → 30 (모드에 따라)"],
+      ["결과", "results/ + 상태판"]
+    ];
+    steps.forEach(function (pair, i) {
+      if (i) box.appendChild(h("span", "fr-arrow", "→"));
+      var node = h("span", "fr-node");
+      node.appendChild(document.createTextNode(pair[0]));
+      node.appendChild(h("em", null, pair[1]));
+      box.appendChild(node);
+    });
+  }
+
+  function renderFreerunModes() {
+    var box = $("#frModes");
+    if (!box) return;
+    var current = frModeGet();
+    box.innerHTML = "";
+    frModes().forEach(function (m) {
+      var b = h("button", "fr-mode");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", m.id === current ? "true" : "false");
+      b.setAttribute("data-mode", m.id);
+      b.appendChild(h("b", null, (m.emoji ? m.emoji + " " : "") + m.label));
+      b.appendChild(h("span", null, m.use || ""));
+      if (m.cli) {
+        var code = h("code", null, m.cli);
+        b.appendChild(code);
+      }
+      b.addEventListener("click", function () {
+        frModeSet(m.id);
+        renderFreerunModes();
+      });
+      box.appendChild(b);
+    });
+
+    var mode = frModeGet();
+    var def = null;
+    frModes().forEach(function (m) { if (m.id === mode) def = m; });
+    if ($("#frModeHelp")) {
+      $("#frModeHelp").textContent = def ? (def.cli || def.label) : "";
+    }
+
+    var fixedRow = $("#frFixedRow");
+    if (fixedRow) fixedRow.hidden = mode !== "fixed";
+    var sel = $("#frModel");
+    if (sel) {
+      var keep = frModelGet();
+      sel.innerHTML = "";
+      frSlots().forEach(function (s) {
+        var o = document.createElement("option");
+        o.value = s.id;
+        o.textContent = s.rank + "순위 · " + s.id + " (" + (s.limit || "") + ")";
+        if (s.id === keep) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.onchange = function () { frModelSet(sel.value); };
+    }
+  }
+
+  function renderFreerunTiers() {
+    var box = $("#frTiers");
+    if (!box) return;
+    box.innerHTML = "";
+    frTiers().forEach(function (t) {
+      var panel = h("div", "panel fr-tier");
+      var head = h("div", "panel-head");
+      var left = h("div");
+      left.appendChild(h("h3", null, (t.emoji ? t.emoji + " " : "") + t.label + " (" + t.from + "~" + t.to + "순위)"));
+      head.appendChild(left);
+      head.appendChild(h("span", "fr-tier-note", t.note || ""));
+      panel.appendChild(head);
+
+      var rows = h("div", "fr-rows");
+      frSlots().forEach(function (s) {
+        if (s.tier !== t.id) return;
+        var st = frSlotStatus(s.rank);
+        var row = h("div", "fr-slot");
+        row.setAttribute("data-s", st);
+        row.appendChild(h("div", "fr-rank", String(s.rank)));
+        var model = h("div", "fr-model");
+        model.appendChild(document.createTextNode(s.id));
+        if (s.note) model.appendChild(h("small", null, s.note));
+        row.appendChild(model);
+        var used = frSlotUsed(s.rank);
+        var limitText;
+        if (s.unlimited) limitText = "∞" + (used ? " · " + used + "회" : "");
+        else if (s.dailyLimit) limitText = used + " / " + s.dailyLimit + "회";
+        else limitText = s.limit || "";
+        row.appendChild(h("div", "fr-limit", limitText));
+        var chip = h("span", "fr-chip", FR_STATUS_LABEL[st] || st);
+        chip.setAttribute("data-s", st);
+        if (frSlotNote(s.rank)) chip.title = frSlotNote(s.rank);
+        row.appendChild(chip);
+        rows.appendChild(row);
+      });
+      panel.appendChild(rows);
+      box.appendChild(panel);
+    });
+  }
+
+  function renderFreerunLast() {
+    var box = $("#frLast");
+    if (!box) return;
+    box.innerHTML = "";
+    var f = frSnap();
+    var live = frLive.on ? frLive.status : null;
+    var run = (live && live.last_run) || (f && f.lastRun) || null;
+    var asof = $("#frLastAsOf");
+    if (!run) {
+      if (asof) asof.textContent = "아직 없음";
+      box.appendChild(h("p", "fr-note", (live && live.note) || (f && f.note) || "데스크톱 러너를 한 번 돌리면 여기에 마지막 실행이 남습니다."));
+      return;
+    }
+    if (asof) asof.textContent = (run.finished_at || "") + " KST";
+    var head = h("div", "fr-runhead");
+    head.appendChild(h("b", null, run.order_id ? "오더 " + run.order_id : "지시 실행"));
+    head.appendChild(document.createTextNode("· 모드 " + run.mode));
+    head.appendChild(document.createTextNode("· " + (run.ok ? "성공" : "막힘")));
+    if (run.slot) head.appendChild(document.createTextNode("· " + run.slot.rank + "순위 " + run.slot.model));
+    head.appendChild(document.createTextNode("· 시도 " + (run.tried || 0) + "회"));
+    box.appendChild(head);
+
+    var attempts = h("div", "fr-attempts");
+    (run.attempts || []).forEach(function (a) {
+      var chip = h("span", "fr-attempt", a.rank + "위 " + (a.status === "ok" ? "✓" : (a.status === "skipped" ? "건너뜀" : "✕")));
+      chip.setAttribute("data-k", a.status === "ok" ? "ok" : (a.code === "rate_limit" ? "rate_limit" : (a.status === "skipped" ? "skipped" : "err")));
+      chip.title = a.model;
+      attempts.appendChild(chip);
+    });
+    box.appendChild(attempts);
+  }
+
+  function renderFreerunLanes() {
+    var box = $("#frLanes");
+    if (!box) return;
+    box.innerHTML = "";
+    var f = frSnap();
+    var lanes = (f && f.routing && f.routing.lanes) || [];
+    lanes.forEach(function (lane) {
+      var card = h("div", "fr-lane");
+      card.appendChild(h("h4", null, lane.label + (lane.tag ? " · " + lane.tag : "")));
+      card.appendChild(h("p", "fr-lane-where", lane.where || ""));
+      var ul = h("ul");
+      (lane.owns || []).forEach(function (x) { ul.appendChild(h("li", null, x)); });
+      card.appendChild(ul);
+      if ((lane.not || []).length) card.appendChild(h("p", "fr-lane-not", "맡지 않음: " + lane.not.join(" · ")));
+      box.appendChild(card);
+    });
+    if ($("#frRule")) $("#frRule").textContent = (f && f.routing && f.routing.rule) || "";
+  }
+
+  function renderFreerun() {
+    if (!$("#frKpis")) return;
+    var f = frSnap();
+    var asof = $("#frAsOf");
+    if (asof) {
+      if (frLive.on && frLive.status) {
+        asof.textContent = "Hub 최신 · " + (frLive.status.generated_at || "") + " · " + (frLive.status.day || "");
+      } else if (f && f.generatedAt) {
+        asof.textContent = "스냅샷 · " + f.generatedAt + " · " + (f.day || "");
+      } else {
+        asof.textContent = "미확인";
+      }
+    }
+    renderFreerunKpis();
+    renderFreerunFlow();
+    renderFreerunModes();
+    renderFreerunTiers();
+    renderFreerunLast();
+    renderFreerunLanes();
+  }
+
+  /* Hub 의 실제 상태판을 읽어 화면을 다시 그린다 */
+  function loadFreerunStatus() {
+    if (!state.token) {
+      frLive.on = false;
+      frLive.status = null;
+      frLive.byRank = {};
+      renderFreerun();
+      return Promise.resolve(false);
+    }
+    return gh("/repos/" + REPO + "/contents/office/data/freerun-status.json?ref=" + D.meta.branch)
+      .then(function (file) {
+        var doc = null;
+        try { doc = JSON.parse(b64decodeUtf8((file && file.content) || "")); } catch (e) { doc = null; }
+        if (!doc) throw new Error("상태판 형식을 읽지 못했습니다.");
+        var byRank = {};
+        (doc.slots || []).forEach(function (s) { byRank[s.rank] = s; });
+        frLive.status = doc;
+        frLive.byRank = byRank;
+        frLive.on = true;
+        renderFreerun();
+        return true;
+      })
+      .catch(function () {
+        frLive.on = false;
+        frLive.status = null;
+        frLive.byRank = {};
+        renderFreerun();
+        return false;
+      });
+  }
+
+  function frCommandText() {
+    var text = ($("#frText") && $("#frText").value || "").trim();
+    var mode = frModeGet();
+    var cmd = "python automation/office-freerun/run_order.py";
+    if (mode === "fixed") cmd += " --mode fixed --model " + frModelGet();
+    else if (mode === "free") cmd += " --mode free";
+    cmd += " --text \"" + (text || "지시를 여기에") + "\"";
+    return cmd;
+  }
+
+  function frBuildOrder(text) {
+    var t = kstNow();
+    var stamp = t.date.replace(/-/g, "") + "-" + t.hhmmss;
+    var mode = frModeGet();
+    var model = mode === "fixed" ? frModelGet() : "(자동)";
+    var id = "FR-" + stamp;
+    var path = "orders/" + t.date + "-freerun-" + t.hhmmss + ".md";
+    var md = [
+      "# Order: " + id,
+      "",
+      "- **Status:** PENDING",
+      "- **Created:** " + t.dt + " (Asia/Seoul)",
+      "- **Route:** freerun",
+      "- **Mode:** " + mode,
+      "- **Model:** " + model,
+      "- **Assignee:** 데스크톱 김지 (FreeRun 30단)",
+      "- **Requires approval:** 코드 수정·테스트까지. 결제·계정·본인인증·외부 게시가 나오면 멈추고 물어봅니다.",
+      "",
+      "## 지시",
+      text,
+      "",
+      "## 완료 조건",
+      "- 순위대로 시도한 기록(시도표)과 최종 성공 순위를 `results/" + id + "-result.md` 에 남깁니다.",
+      "- 테스트가 있으면 실제로 돌린 결과를 함께 적습니다.",
+      ""
+    ].join("\n");
+    return { id: id, path: path, md: md, mode: mode, model: model };
+  }
+
+  function frSendOrder() {
+    var text = ($("#frText") && $("#frText").value || "").trim();
+    if (!text) { toast("먼저 시킬 일을 적어 주세요.", true); return; }
+    var order = frBuildOrder(text);
+    if (!state.token) {
+      toast("Hub 토큰이 없어 오더를 커밋하지 못했습니다. ⚙️ 연결 탭에서 토큰을 넣거나 'PC 명령 복사'로 바로 실행하세요.", true);
+      return;
+    }
+    var btn = $("#frSend");
+    if (btn) btn.disabled = true;
+    gh("/repos/" + REPO + "/contents/" + encodeURI(order.path), {
+      method: "PUT",
+      body: {
+        message: "orders: FreeRun 오더 " + order.id + " (" + order.mode + ")",
+        content: toBase64(order.md),
+        branch: D.meta.branch
+      }
+    }).then(function () {
+      if ($("#frText")) $("#frText").value = "";
+      if ($("#frHint")) {
+        $("#frHint").textContent = order.path + " 에 커밋했습니다. 데스크톱에서 `python automation/office-freerun/run_order.py --watch-once --push` 를 돌리면 집어 갑니다.";
+      }
+      toast("오더를 보냈습니다: " + order.path);
+      if (typeof refreshFiles === "function") refreshFiles();
+    }).catch(function (err) {
+      toast("오더 커밋 실패: " + (err.message || "알 수 없는 오류") + " — 화면은 그대로입니다.", true);
+    }).then(function () {
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  function bindFreerun() {
+    if ($("#frSend")) $("#frSend").addEventListener("click", frSendOrder);
+    if ($("#frCopyCmd")) {
+      $("#frCopyCmd").addEventListener("click", function () {
+        var cmd = frCommandText();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cmd).then(function () { toast("PC 명령을 복사했습니다."); },
+            function () { fallbackCopy(cmd); });
+        } else {
+          fallbackCopy(cmd);
+        }
+      });
+    }
+    if ($("#frTiers")) {
+      frLive.timer = setInterval(function () {
+        if (state.view !== "freerun") return;
+        renderFreerunKpis();
+      }, 60000);
+    }
+  }
+
   function renderFiles() {
     var grid = $("#filesGrid");
     if (!grid) return;
@@ -1515,7 +1927,8 @@
     renderRooms();
     renderMap();
     renderFiles();
-    if (state.token) loadRoom(state.roomId, { silent: true });
+    renderFreerun();
+    if (state.token) { loadRoom(state.roomId, { silent: true }); loadFreerunStatus(); }
   }
 
   function connect() {
@@ -1701,6 +2114,8 @@
       toast(state.poll ? "20초마다 이 방의 새 메시지를 확인합니다." : "자동 새로고침을 껐습니다.");
     });
 
+    bindFreerun();
+
     $("#btnConnect").addEventListener("click", connect);
     $("#btnDisconnect").addEventListener("click", disconnect);
     $("#btnRefresh").addEventListener("click", function () {
@@ -1739,6 +2154,7 @@
     renderRooms();
     renderMap();
     renderFiles();
+    renderFreerun();
     updateKindChip();
 
     bind();

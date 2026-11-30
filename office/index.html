@@ -27,6 +27,7 @@
         <i class="led"></i><span id="hubBadgeText">공개용 · 금액 비공개</span>
       </span>
       <span class="badge">💰 누적 <b id="badgeTotal">***원</b></span>
+      <span class="badge" id="frBadgeWrap">🚀 FreeRun <b id="frBadge">30/30</b></span>
       <span class="badge">📅 <b>2026-11-30 (월)</b></span>
     </div>
   </header>
@@ -37,6 +38,7 @@
     <button class="tab" role="tab" aria-selected="false" data-view="dash"><span>📊</span>대시보드</button>
     <button class="tab" role="tab" aria-selected="false" data-view="cal"><span>📅</span>캘린더</button>
     <button class="tab" role="tab" aria-selected="false" data-view="ledger"><span>💰</span>수익원장</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="freerun"><span>🚀</span>FreeRun</button>
     <button class="tab" role="tab" aria-selected="false" data-view="connect"><span>⚙️</span>연결</button>
   </nav>
 
@@ -277,6 +279,60 @@
             <tbody id="ledgerBody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- FreeRun 30단 -->
+    <section class="view" id="view-freerun" role="tabpanel" aria-label="FreeRun 30단" hidden>
+      <div class="section-head">
+        <div>
+          <h2>FreeRun 30단 — 순차 폴백</h2>
+          <p>1순위부터 30순위까지 차례로 시도합니다. 429·쿼터·cap 이면 바로 다음 순위로 넘어가고, 걸린 슬롯은 그날 소진(✕)으로 남겼다가 KST 00:00에 되살아납니다.</p>
+        </div>
+        <span class="asof" id="frAsOf">미확인</span>
+      </div>
+
+      <div class="panel fr-top">
+        <div class="kpis fr-kpis" id="frKpis"></div>
+        <div class="fr-flow" id="frFlow" aria-label="오더에서 결과까지 흐름"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>실행 모드</h3>
+          <span class="asof" id="frModeHelp">1순위부터 30순위</span>
+        </div>
+        <div class="fr-modes" id="frModes" role="radiogroup" aria-label="실행 모드"></div>
+        <div class="fr-fixedrow" id="frFixedRow" hidden>
+          <label for="frModel">고정할 모델</label>
+          <select id="frModel"></select>
+        </div>
+        <label class="sr-only" for="frText">FreeRun 에 시킬 지시</label>
+        <textarea id="frText" rows="3" placeholder="예) kanban.py 카드 순서 버그를 고치고 테스트까지 돌려줘"></textarea>
+        <div class="row-actions">
+          <button class="btn primary" id="frSend" type="button">오더로 보내기 (orders/)</button>
+          <button class="btn quiet" id="frCopyCmd" type="button">PC 명령 복사</button>
+          <span class="fr-hint" id="frHint">보낸 오더는 데스크톱 러너가 집어 갑니다.</span>
+        </div>
+      </div>
+
+      <div id="frTiers"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>최근 실행</h3>
+          <span class="asof" id="frLastAsOf">아직 없음</span>
+        </div>
+        <div id="frLast" class="fr-last"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>업무 배분</h3>
+          <span class="asof">피클은 문서·조사, 데스크톱은 코드</span>
+        </div>
+        <div class="fr-lanes" id="frLanes"></div>
+        <p class="fr-rule" id="frRule"></p>
       </div>
     </section>
 
