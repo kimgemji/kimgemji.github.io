@@ -19,10 +19,10 @@
   var LS_POLL  = "jiwan-office-autopoll";
 
   var POLL_MS = 20000;
-  var MENTION_NAMES = ["김지", "금지", "GPT", "수리사"];
+  var MENTION_NAMES = ["김지", "금지", "GPT", "수리사", "브이"];
   var ROOM_FILE_ALIAS = { assembly: "main" };  /* 대회의실 → office/rooms/main.json */
   var ROOM_AGENTS = {
-    kimji: ["김지"], geumji: ["금지"], gpt: ["GPT"], repair: ["수리사"],
+    kimji: ["김지"], geumji: ["금지"], gpt: ["GPT"], v: ["브이"], repair: ["수리사"],
     assembly: [], lounge: [], news: []
   };
 
@@ -196,7 +196,7 @@
   }
 
   /* ── 멘션 ─────────────────────────────────────────── */
-  var MENTION_RE = /@(김지|금지|gpt|수리사)/gi;
+  var MENTION_RE = /@(김지|금지|gpt|수리사|브이)/gi;
 
   function canonMention(raw) {
     var s = String(raw);
@@ -218,7 +218,7 @@
   function mentionParts(text) {
     var parts = [];
     var src = String(text || "");
-    var re = /@(김지|금지|gpt|수리사)/gi;
+    var re = /@(김지|금지|gpt|수리사|브이)/gi;
     var last = 0;
     var m;
     while ((m = re.exec(src)) !== null) {
@@ -322,6 +322,7 @@
     if (sender === "지완") return "USER";
     if (sender === "금지") return "DESKTOP";
     if (sender === "GPT") return "GPT";
+    if (sender === "브이") return "V";
     if (sender === "수리사") return "FIX";
     return "PICKLE";
   }
@@ -835,7 +836,7 @@
   }
 
   /* ── 화면: 맵(본부) ───────────────────────────────── */
-  var MAP_ORDER = ["assembly", "kimji", "geumji", "gpt", "lounge", "news", "repair"];
+  var MAP_ORDER = ["assembly", "kimji", "geumji", "gpt", "v", "lounge", "news", "repair"];
 
   function previewOf(roomId) {
     var list = state.messages[roomId] || [];

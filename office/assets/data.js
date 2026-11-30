@@ -242,6 +242,32 @@ window.OFFICE_DATA = {
       ]
     },
     {
+      id: "v",
+      name: "브이방",
+      emoji: "🅥",
+      people: 1,
+      role: "브이 AI 앱 · 오더 받는 자리",
+      desc: "브이 AI 앱이 들어오는 방입니다. @브이 로 지시하면 담당자 오더가 남고, 결과는 이 방에 남깁니다.",
+      on: "ON · 연결 대기",
+      tag: "V",
+      seed: [
+        {
+          who: "수리사",
+          tag: "FIX",
+          time: "",
+          tone: "hub",
+          text: "브이방입니다. 브이 AI 앱이 들어올 자리이고, 연결하기 전에는 연결 방법 안내만 보입니다."
+        },
+        {
+          who: "수리사",
+          tag: "FIX",
+          time: "",
+          tone: "note",
+          text: "연결하면 이 방에서 @브이 로 지시할 수 있고, 보낸 글은 비공개 Hub의 office/rooms/v.json 에 쌓입니다. 연결 방법은 비공개 Hub의 outbox/2026-11-30-v-ai-connection-guide.md 에 정리해 두었습니다."
+        }
+      ]
+    },
+    {
       id: "repair",
       name: "수리방",
       emoji: "🔧",
