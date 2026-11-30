@@ -3,7 +3,8 @@
    · 토큰 있음 : 비공개 Hub 의 office/assets/data.js 를 읽어 실제 값으로 다시 그리고,
                  office/rooms/{roomId}.json 으로 방 채팅을 주고받는다.
    · @김지 처럼 멘션을 넣으면 kind:"order" 로 저장하고 orders/ 에 담당자 오더를 함께 커밋
-   · 토큰은 localStorage 에만 저장하고 api.github.com 외에는 보내지 않는다.
+   · 토큰은 localStorage 에만 저장하고 api.github.com 외에는 보내지 않는다 (CSP connect-src 로 강제).
+   · 원본은 비공개 kimgemji/Hub 의 office/ — automation/office-deploy/publish_public.py 로 복사.
    ------------------------------------------------------------ */
 (function () {
   "use strict";
@@ -181,6 +182,30 @@
       if ($("#connectState")) $("#connectState").textContent = "연결됨 · " + (repo.private ? "비공개 저장소" : "공개 저장소");
       return repo;
     });
+  }
+
+  /* 🧑‍💼 대표 탭(orders-board.js)이 쓰는 좁은 다리. 토큰 값 자체는 내보내지 않는다. */
+  window.OfficeApp = {
+    gh: function (path, opts) { return gh(path, opts); },
+    hasToken: function () { return !!state.token; },
+    repo: function () { return REPO; },
+    branch: function () { return D.meta.branch; },
+    masked: function () { return !!(BASE.meta.masked && !isLive); },
+    toast: function (msg, bad) { toast(msg, bad); },
+    h: h,
+    b64: function (s) { return b64decodeUtf8(s); },
+    toBase64: function (s) { return toBase64(s); },
+    kstNow: function () { return kstNow(); },
+    copy: function (text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(function () { toast("복사했습니다."); },
+          function () { fallbackCopy(text); });
+      }
+      fallbackCopy(text);
+    }
+  };
+  function notifyAuth() {
+    try { document.dispatchEvent(new CustomEvent("office:auth", { detail: { connected: !!state.token } })); } catch (e) { /* noop */ }
   }
 
   function setBadge(stateName, text) {
@@ -597,26 +622,41 @@
   }
 
   /* ── 멘션 오더 md ─────────────────────────────────── */
-  function buildOrderDoc(room, msg) {
+  /* 2차 표준 머리말 — automation/orders/orderbook.py 가 읽는다.
+     status 는 처음 상태(대기)일 뿐이고, 살아 있는 상태는 orders/status/{id}/{담당}.json 에만 쓴다. */
+  function orderResultPath(id, date, multi) {
+    return "results/" + date + "-" + String(id).toLowerCase() + (multi ? "-{assignee}" : "") + "-result.md";
+  }
+
+  function buildOrderDoc(room, msg, meta) {
     var key = roomFileKey(room.id);
-    var assignees = (msg.mentions || []).join(", ");
+    var list = (msg.mentions || []).slice();
+    var assignees = list.join(", ");
+    var t = meta || {};
     var lines = [
       "---",
+      "id: " + t.id,
       'title: "오더 · ' + room.name + " · " + String(msg.at).slice(0, 10) + '"',
       "kind: order",
+      "status: 대기",
+      "created: " + t.created,
+      "assignees: [" + assignees + "]",
+      "attempts: 0",
+      "retryable: true",
+      "result_path: " + orderResultPath(t.id, t.date, list.length > 1),
+      'parent: ""',
+      "collab: " + (list.length > 1 ? "all" : "single"),
       "room: " + room.name,
       "room_file: office/rooms/" + key + ".json",
       "message_id: " + msg.id,
-      "assignees: [" + assignees + "]",
       "Assignee: " + assignees,
-      "created: " + kstNow().iso,
       "source: 김지완 AI 오피스 · 회의실 채팅",
       "---",
       "",
       "# 오더 — " + room.name,
       "",
       "- 지시: 지완 (" + msg.at + " KST)",
-      "- 담당: " + assignees.split(", ").map(function (m) { return "@" + m; }).join(" "),
+      "- 담당: " + list.map(function (m) { return "@" + m; }).join(" "),
       "- 채팅 기록: `office/rooms/" + key + ".json` · message `" + msg.id + "`",
       "",
       "## 지시 내용",
@@ -625,8 +665,9 @@
       "",
       "## 처리 규칙",
       "",
-      "- 결과는 같은 방(`office/rooms/" + key + ".json`)에 답장 메시지로 남깁니다.",
-      "- 파일이 필요한 결과물은 `results/` 에 남기고 방에서 링크합니다.",
+      "- 결과는 같은 방(`office/rooms/" + key + ".json`)에 답장 메시지로 남기고, 보고서는 `results/` 에 남깁니다.",
+      "- 상태(대기 → 실행 중 → 완료 | 실패)는 `orders/status/" + t.id + "/` 에만 씁니다. 이 파일은 고치지 않습니다.",
+      "- 김지·금지 담당 몫은 자동 러너가 없습니다 — Hark 채팅에서 직접 지시합니다.",
       "- 결제·계정 변경·개인정보 제출·외부 게시는 지완 님 승인 전에는 하지 않습니다.",
       ""
     ];
@@ -637,13 +678,16 @@
     attempt = attempt || 0;
     var t = kstNow();
     var key = roomFileKey(room.id);
-    var path = "orders/" + t.date + "-" + key + "-" + t.hhmmss + (attempt ? "-" + (attempt + 1) : "") + ".md";
-    var label = "orders: " + room.name + " → " + (msg.mentions || []).join("·") + " (" + t.date + ")";
+    var suffix = attempt ? "-" + (attempt + 1) : "";
+    var path = "orders/" + t.date + "-" + key + "-" + t.hhmmss + suffix + ".md";
+    var id = "ORD-" + t.date.replace(/-/g, "") + "-" + t.hhmmss + "-" + key + suffix;
+    var label = "orders: " + room.name + " → " + (msg.mentions || []).join("·") + " (" + id + ")";
+    var meta = { id: id, date: t.date, created: t.iso };
     return gh("/repos/" + REPO + "/contents/" + encodeURI(path), {
       method: "PUT",
-      body: { message: label, content: toBase64(buildOrderDoc(room, msg)), branch: D.meta.branch }
+      body: { message: label, content: toBase64(buildOrderDoc(room, msg, meta)), branch: D.meta.branch }
     }).then(function (res) {
-      return { path: path, commit: res && res.commit ? res.commit : null };
+      return { path: path, id: id, commit: res && res.commit ? res.commit : null };
     }).catch(function (err) {
       if (err && (err.status === 422 || err.status === 409) && attempt < 2) {
         return wait(300).then(function () { return commitOrderDoc(room, msg, attempt + 1); });
@@ -915,7 +959,7 @@
 
   /* ── 화면: 탭 ─────────────────────────────────────── */
   function setView(name, opts) {
-    var allowed = ["map", "rooms", "dash", "cal", "ledger", "freerun", "connect"];
+    var allowed = ["map", "rooms", "dash", "boss", "cal", "ledger", "freerun", "connect"];
     if (allowed.indexOf(name) < 0) name = "rooms";
     state.view = name;
     $$(".tab").forEach(function (b) {
@@ -931,6 +975,7 @@
     if (name === "ledger") animateBars();
     if (name === "connect") renderFiles();
     if (name === "freerun") { renderFreerun(); if (state.token) loadFreerunStatus(); }
+    if (name === "boss" && window.OfficeOrders) window.OfficeOrders.show();
     if (name === "rooms" && state.token) loadRoom(state.roomId, { silent: true });
     if (!opts || !opts.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1736,10 +1781,24 @@
     var id = "FR-" + stamp;
     var path = "orders/" + t.date + "-freerun-" + t.hhmmss + ".md";
     var md = [
+      "---",
+      "id: " + id,
+      "kind: order",
+      "route: freerun",
+      "mode: " + mode,
+      "model: " + model,
+      "assignees: [데스크톱]",
+      "status: 대기",
+      "created: " + t.iso,
+      "attempts: 0",
+      "retryable: true",
+      "result_path: " + orderResultPath(id, t.date, false),
+      'parent: ""',
+      "collab: single",
+      "---",
+      "",
       "# Order: " + id,
       "",
-      "- **Status:** PENDING",
-      "- **Created:** " + t.dt + " (Asia/Seoul)",
       "- **Route:** freerun",
       "- **Mode:** " + mode,
       "- **Model:** " + model,
@@ -1750,7 +1809,8 @@
       text,
       "",
       "## 완료 조건",
-      "- 순위대로 시도한 기록(시도표)과 최종 성공 순위를 `results/" + id + "-result.md` 에 남깁니다.",
+      "- 순위대로 시도한 기록(시도표)과 최종 성공 순위를 `" + orderResultPath(id, t.date, false) + "` 에 남깁니다.",
+      "- 종료 코드 0 + 출력 + 결과 파일이 모두 있을 때만 '완료'. 상태는 `orders/status/" + id + "/desktop.json`.",
       "- 테스트가 있으면 실제로 돌린 결과를 함께 적습니다.",
       ""
     ].join("\n");
@@ -1947,9 +2007,11 @@
     setStatus("", "연결 확인 중…");
     ensureRepo().then(function (repo) {
       var afterLive = function () {
-        setStatus("ok", "연결됐습니다. " + repo.full_name + " · " + (repo.private ? "비공개" : "공개") + " · 기본 브랜치 " + repo.default_branch + " — 이 방의 채팅을 Hub 파일에서 읽습니다.");
+        setStatus("ok", "연결됐습니다. " + repo.full_name + " · " + (repo.private ? "비공개" : "공개") + " · 기본 브랜치 " + repo.default_branch + " — 이 방의 채팅을 Hub 파일에서 읽습니다." +
+          (/^gh[opsu]_/.test(state.token || "") ? " ⚠️ 클래식 토큰(ghp_)은 모든 저장소 권한을 가집니다. kimgemji/Hub 하나·Contents 권한만 준 fine-grained 토큰(github_pat_)으로 바꾸길 권합니다." : ""));
         input.value = "";
         input.placeholder = "저장된 토큰을 쓰는 중";
+        notifyAuth();
         return refreshFiles().then(function () { return loadRoom(state.roomId, { silent: true }); });
       };
       if (BASE.meta.masked && !isLive) {
@@ -1995,6 +2057,7 @@
     if ($("#connectState")) $("#connectState").textContent = "연결 안 됨";
     if ($("#railHub")) $("#railHub").textContent = BASE.meta.masked ? "공개용" : "오프라인";
     setStatus("", "연결을 해제했습니다. 토큰은 이 브라우저에서 지웠고, 화면은 내장 스냅샷으로 돌아갔습니다.");
+    notifyAuth();
     renderRooms();
     renderFiles();
     renderRailFiles();
@@ -2178,6 +2241,7 @@
         var finish = function () {
           setStatus("ok", "저장된 토큰으로 연결돼 있습니다. " + REPO + " · " + D.meta.branch);
           setPoll(pollWanted);
+          notifyAuth();
           return refreshFiles().then(function () { return loadRoom(state.roomId, { silent: true }); });
         };
         if (BASE.meta.masked && !isLive) {

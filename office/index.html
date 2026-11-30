@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
+<meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#FAF7F2" />
 <meta name="description" content="김지완 AI 오피스 — 회의실·대시보드·캘린더·수익원장. 공개용 화면은 금액·개인 일정을 가린 상태로 열리고, 비공개 Hub 연결 시 실제 내역을 불러옵니다." />
@@ -36,6 +38,7 @@
     <button class="tab is-active" role="tab" aria-selected="true" data-view="map"><span>🗺️</span>맵</button>
     <button class="tab" role="tab" aria-selected="false" data-view="rooms"><span>💬</span>회의실</button>
     <button class="tab" role="tab" aria-selected="false" data-view="dash"><span>📊</span>대시보드</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="boss"><span>🧑‍💼</span>대표</button>
     <button class="tab" role="tab" aria-selected="false" data-view="cal"><span>📅</span>캘린더</button>
     <button class="tab" role="tab" aria-selected="false" data-view="ledger"><span>💰</span>수익원장</button>
     <button class="tab" role="tab" aria-selected="false" data-view="freerun"><span>🚀</span>FreeRun</button>
@@ -192,6 +195,43 @@
           <span class="asof">목록만 표시</span>
         </div>
         <ul class="plainlist" id="extraPipelines"></ul>
+      </div>
+    </section>
+
+    <!-- 대표(오더 현황) — AI 본사 2차 · orders-board.js -->
+    <section class="view" id="view-boss" role="tabpanel" aria-label="대표 오더 현황" hidden>
+      <div class="section-head">
+        <div>
+          <h2>대표 — 오더 현황</h2>
+          <p>회의실·FreeRun 에서 낸 오더가 누구에게 가서 어디까지 됐는지 봅니다. 상태는 <code>orders/status/</code>, 결과는 <code>results/</code> 에서 읽습니다. 완료는 결과 파일이 실제로 있을 때만 완료로 표시합니다.</p>
+        </div>
+        <span class="asof" id="obAsOf">연결 전</span>
+      </div>
+
+      <div class="kpis" id="obKpis"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>직원별 진행</h3>
+          <span class="asof">김지·금지는 Hark 채팅에서 직접 지시 · 자동 러너 없음</span>
+        </div>
+        <div class="ob-people" id="obPeople"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>오더</h3>
+          <div class="ob-filters" id="obFilters" role="group" aria-label="상태 필터">
+            <button type="button" class="btn quiet sm is-on" data-f="all">전체</button>
+            <button type="button" class="btn quiet sm" data-f="대기">대기</button>
+            <button type="button" class="btn quiet sm" data-f="실행 중">실행 중</button>
+            <button type="button" class="btn quiet sm" data-f="완료">완료</button>
+            <button type="button" class="btn quiet sm" data-f="실패">실패</button>
+            <button type="button" class="btn quiet sm" id="obRefresh">🔄 새로고침</button>
+          </div>
+        </div>
+        <div class="ob-list" id="obList"></div>
+        <div id="obLegacy" hidden></div>
       </div>
     </section>
 
@@ -400,5 +440,6 @@
 <noscript><p style="padding:24px;text-align:center">이 화면은 자바스크립트가 필요합니다.</p></noscript>
 <script src="assets/data.js"></script>
 <script src="assets/app.js"></script>
+<script src="assets/orders-board.js"></script>
 </body>
 </html>
