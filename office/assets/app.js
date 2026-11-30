@@ -3,7 +3,7 @@
    · 토큰 있음 : 비공개 Hub 의 office/assets/data.js 를 읽어 실제 값으로 다시 그리고,
                  office/rooms/{roomId}.json 으로 방 채팅을 주고받는다.
    · @김지 처럼 멘션을 넣으면 kind:"order" 로 저장하고 orders/ 에 담당자 오더를 함께 커밋
-   · 토큰은 localStorage 에만 저장하고 api.github.com 외에는 보내지 않는다 (CSP connect-src 로 강제).
+   · 토큰은 기본 sessionStorage(이 탭만), "이 브라우저에 기억"을 켤 때만 localStorage. api.github.com 외에는 보내지 않는다 (CSP connect-src 로 강제).
    · 원본은 비공개 kimgemji/Hub 의 office/ — automation/office-deploy/publish_public.py 로 복사.
    ------------------------------------------------------------ */
 (function () {
