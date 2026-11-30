@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#FAF7F2" />
+<meta name="description" content="김지완 AI 오피스 — 회의실·대시보드·캘린더·수익원장. 공개용 화면은 금액·개인 일정을 가린 상태로 열리고, 비공개 Hub 연결 시 실제 내역을 불러옵니다." />
+<meta name="robots" content="noindex" />
+<title>김지완 AI 오피스</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='26' fill='%238B5E34'/%3E%3Ctext x='50' y='68' font-size='54' text-anchor='middle' fill='%23FAF7F2' font-family='sans-serif'%3E%E1%84%8C%E1%85%B5%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/app.css" />
+</head>
+<body>
+<div class="wash" aria-hidden="true"></div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="who">
+      <div class="avatar" aria-hidden="true"><span>지</span><i class="pulse"></i></div>
+      <div class="who-text">
+        <h1>김지완 AI 오피스</h1>
+        <p>지완님 전용 · 김지가 관리합니다</p>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge" id="hubBadge" data-state="offline">
+        <i class="led"></i><span id="hubBadgeText">공개용 · 금액 비공개</span>
+      </span>
+      <span class="badge">💰 누적 <b id="badgeTotal">***원</b></span>
+      <span class="badge">📅 <b>2026-11-30 (월)</b></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="오피스 메뉴">
+    <button class="tab is-active" role="tab" aria-selected="true" data-view="map"><span>🗺️</span>맵</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="rooms"><span>💬</span>회의실</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="dash"><span>📊</span>대시보드</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="cal"><span>📅</span>캘린더</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="ledger"><span>💰</span>수익원장</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="connect"><span>⚙️</span>연결</button>
+  </nav>
+
+  <main>
+    <div class="panel public-note" id="publicNote">
+      <b>🔒 공개용 화면입니다.</b>
+      수익 금액·포인트 잔액·개별 일정과 프로젝트 상세는 가려 두었습니다.
+      <b>⚙️ 연결</b> 탭에서 지완 님의 GitHub 토큰을 넣으면, 이 브라우저가 비공개 저장소 <code>kimgemji/Hub</code>에서 실제 내역을 직접 읽어 옵니다. 토큰은 그 브라우저에만 저장됩니다.
+    </div>
+
+    <!-- 맵(본부) -->
+    <section class="view" id="view-map" role="tabpanel" aria-label="맵">
+      <div class="panel hq-bar">
+        <div class="hq-left">
+          <span class="mode-chip"><i></i>수다모드 ON</span>
+          <p>클릭 공간을 열면 지휘·메모·회의가 이어집니다</p>
+        </div>
+        <div class="hq-meta">
+          <span>회의 공간 <b id="hqRoomCount">7</b></span>
+          <span>오늘 기록 <b id="hqToday">—</b>건</span>
+          <span id="hqConn">공개용 스냅샷</span>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>지금 본부에서는</h2>
+          <p>방 카드를 누르면 그 방의 대화로 바로 들어갑니다. 카드의 미리보기는 방에 남은 마지막 메시지입니다.</p>
+        </div>
+        <span class="asof" id="mapAsOf">본부 7실 · 11/30 16:48</span>
+      </div>
+
+      <div class="hq-grid" id="hqGrid"></div>
+
+      <div class="hq-foot">
+        <span>🟢 모든 방은 이 브라우저에서 열립니다</span>
+        <span>·</span>
+        <span>오더·메모는 방 하단에서 작성하고, Hub 연결 시 바로 커밋됩니다</span>
+      </div>
+    </section>
+
+    <!-- 회의실 -->
+    <section class="view" id="view-rooms" role="tabpanel" aria-label="회의실" hidden>
+      <div class="layout">
+        <div class="panel chat-panel">
+          <div class="strip-wrap">
+            <div class="roomstrip" id="roomTabs" role="tablist" aria-label="방 목록"></div>
+          </div>
+
+          <div class="roomhead">
+            <div class="roomhead-text">
+              <h2 id="roomName">김지방</h2>
+              <p id="roomRole">지완 님 전용 피클 · 실행과 기록</p>
+            </div>
+            <span class="onchip" id="roomOn">ON · 실행중</span>
+          </div>
+
+          <div class="roombody" id="roomBody">
+            <div class="stamp"><span id="roomStamp">방금 확인 · 오후 4:48</span></div>
+            <div class="messages" id="messages" aria-live="polite"></div>
+          </div>
+
+          <div class="composer">
+            <div class="composer-top">
+              <div class="seg" id="kindSeg" role="group" aria-label="작성 종류">
+                <button class="is-on" data-kind="order">오더</button>
+                <button data-kind="note">메모</button>
+              </div>
+              <span class="hint" id="composerHint">orders/ 에 커밋됩니다</span>
+            </div>
+            <label class="sr-only" for="composerText">새 오더 또는 메모</label>
+            <textarea id="composerText" rows="3" placeholder="새 오더나 메모를 적어 주세요. (Ctrl+Enter 로 방에 남기기)"></textarea>
+            <div class="composer-actions">
+              <button class="btn ghost" id="btnPost">방에 남기기</button>
+              <button class="btn primary" id="btnCommit">📮 Hub에 커밋</button>
+              <button class="btn quiet" id="btnCopy">복사</button>
+              <button class="btn quiet" id="btnSave">.md 저장</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="rail">
+          <div class="panel side">
+            <h3>이 방의 역할</h3>
+            <p id="railDesc" class="side-desc">설문·앱테크 실행, 원장 기록, 공공 설문 응모까지 실제로 손을 움직이는 방입니다.</p>
+            <div class="side-stat">
+              <div><span>기준</span><b id="railAsOf">11/30 16:48</b></div>
+              <div><span>Hub</span><b id="railHub">공개용</b></div>
+            </div>
+          </div>
+
+          <div class="panel side">
+            <h3>최근 Hub 기록</h3>
+            <ul class="filelist" id="railFiles"></ul>
+          </div>
+
+          <div class="panel side">
+            <h3>빠른 오더</h3>
+            <div class="quick" id="quickOrders">
+              <button data-fill="오늘 원장 정리해 주세요. 오늘 적립분과 원장 누적을 대조하고, 미기록 사례금이 있으면 찾아서 반영해 주세요.">오늘 원장 정리</button>
+              <button data-fill="공공기관 설문 중 오늘 마감이거나 발표일이 임박한 건을 모아 주세요. 응모 전 조건과 경품 인원을 함께 적어 주세요.">공공 설문 탐색</button>
+              <button data-fill="이 오피스에서 불편한 점: ">수리 요청</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 대시보드 -->
+    <section class="view" id="view-dash" role="tabpanel" aria-label="대시보드" hidden>
+      <div class="section-head">
+        <div>
+          <h2>오늘의 오피스</h2>
+          <p id="dashNote">공개용 화면이라 금액은 <b>***</b>로 표시됩니다. 연결하면 원장에 확정 기록된 값과 지급 예정액을 구분해 보여 줍니다.</p>
+        </div>
+        <span class="asof" id="dashAsOf">기준 11/30 16:48 KST</span>
+      </div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>플랫폼별 현황</h3>
+          <span class="asof">잔액은 각 사이트 보유 포인트</span>
+        </div>
+        <div class="platforms" id="platforms"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>진행 중인 프로젝트</h3>
+          <span class="asof">상태만 표시 · 상세는 연결 후</span>
+        </div>
+        <div class="projects" id="projects"></div>
+      </div>
+
+      <div class="panel slim">
+        <div class="panel-head">
+          <h3>Hub 안의 다른 파이프라인</h3>
+          <span class="asof">목록만 표시</span>
+        </div>
+        <ul class="plainlist" id="extraPipelines"></ul>
+      </div>
+    </section>
+
+    <!-- 캘린더 -->
+    <section class="view" id="view-cal" role="tabpanel" aria-label="캘린더" hidden>
+      <div class="section-head">
+        <div>
+          <h2>12월 일정</h2>
+          <p id="calNote">공개용 화면에는 발표·입금·마감의 <b>종류만</b> 표시하고 기관·프로젝트 이름과 상세는 가렸습니다.</p>
+        </div>
+        <span class="asof">2026년 12월</span>
+      </div>
+
+      <div class="layout cal-layout">
+        <div class="cal-left">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>2026년 12월</h3>
+              <div class="legend">
+                <span class="dot alert"></span>마감
+                <span class="dot wait"></span>발표
+                <span class="dot ok"></span>입금·자동
+              </div>
+            </div>
+            <div class="month" id="monthGrid"></div>
+          </div>
+          <div class="panel slim">
+            <h3>확인 방법</h3>
+            <ul class="notes">
+              <li>발표일은 주최 측 사정으로 미뤄질 때가 있어, 다음 날 10:00에 한 번 더 봅니다.</li>
+              <li><b>자동</b> 표시는 예약 작업이 도는 항목입니다. 결과는 채팅으로 옵니다.</li>
+              <li>입금은 통장에 실제로 들어온 것을 확인한 뒤 원장에 적습니다.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>일정 목록</h3></div>
+          <div class="cal-list" id="calList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 수익원장 -->
+    <section class="view" id="view-ledger" role="tabpanel" aria-label="수익원장" hidden>
+      <div class="section-head">
+        <div>
+          <h2>수익원장</h2>
+          <p>원장은 워크스페이스의 <code>apptech/income-ledger.csv</code>에서 뽑은 요약이며, 응답 원문·개인정보는 옮기지 않았습니다. 공개용 화면에서는 금액을 가립니다.</p>
+        </div>
+        <span class="asof" id="ledgerAsOf">🔒 연결 전 비공개</span>
+      </div>
+
+      <div class="kpis three" id="ledgerKpis"></div>
+
+      <div class="layout">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>플랫폼별 비중</h3>
+            <span class="asof">확정 수익 기준</span>
+          </div>
+          <div class="bars" id="shareBars"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>원장 읽는 법</h3>
+          </div>
+          <ul class="notes">
+            <li><b>누적</b>은 포인트와 사례금을 원 단위로 환산한 확정 기록입니다.</li>
+            <li>보유 포인트는 아직 현금이 아닙니다. 포인트는 정해진 단위로만 현금 전환됩니다.</li>
+            <li>지급 예정액은 통장에 들어오기 전까지 '입금 대기'로 둡니다.</li>
+            <li>스크린아웃·중단 보상도 원장에 남깁니다. 손실과 미제출은 따로 기록합니다.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>최근 적립 내역</h3>
+          <span class="asof">최근 15건</span>
+        </div>
+        <div class="tablewrap">
+          <table class="ledger">
+            <thead>
+              <tr><th>날짜</th><th>플랫폼</th><th>활동</th><th class="num">적립</th><th class="num">누적</th></tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 연결 -->
+    <section class="view" id="view-connect" role="tabpanel" aria-label="연결" hidden>
+      <div class="section-head">
+        <div>
+          <h2>Hub 연결</h2>
+          <p><code>kimgemji/Hub</code> 저장소와 연결하면 <code>office/assets/data.js</code> · <code>notes/</code> · <code>orders/</code> · <code>results/</code> 를 실제로 읽고 커밋할 수 있습니다.</p>
+        </div>
+        <span class="asof" id="connectState">연결 안 됨</span>
+      </div>
+
+      <div class="layout">
+        <div class="panel">
+          <div class="panel-head"><h3>GitHub 토큰</h3><span class="asof">브라우저에만 저장</span></div>
+          <p class="field-note">저장 위치는 이 브라우저의 <code>localStorage</code> 하나뿐입니다. 우리 서버로 보내지 않고, <code>api.github.com</code> 외에는 어디로도 전송하지 않습니다.</p>
+          <div class="field">
+            <label for="tokenInput">Fine-grained personal access token</label>
+            <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..." />
+            <p class="field-note">권한은 <b>Contents: Read and write</b>, 저장소는 <b>kimgemji/Hub</b> 하나만 주면 됩니다. 만료일은 짧게 잡는 편이 안전합니다.</p>
+          </div>
+          <div class="row-actions">
+            <button class="btn primary" id="btnConnect">연결 확인</button>
+            <button class="btn quiet" id="btnDisconnect">연결 해제</button>
+          </div>
+          <div class="status-line" id="connectStatus" role="status">아직 연결하지 않았습니다. 토큰 없이도 이 화면은 금액을 가린 공개용 스냅샷으로 동작합니다.</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>연결되면 되는 일</h3></div>
+          <ul class="notes">
+            <li>비공개 저장소의 <code>office/assets/data.js</code> 를 읽어 <b>실제 수익·잔액·일정·프로젝트</b>로 화면을 다시 그립니다.</li>
+            <li>회의실 하단에서 쓴 <b>오더</b>를 <code>orders/</code>에, <b>메모</b>를 <code>notes/</code>에 커밋합니다.</li>
+            <li>notes/ · orders/ · results/ 최신 파일을 읽어 와 목록에 보여 줍니다.</li>
+            <li>커밋에는 작성자와 시각이 남습니다. 되돌리려면 커밋을 revert 하면 됩니다.</li>
+            <li>토큰이 없어도 <b>복사</b>와 <b>.md 저장</b>은 그대로 됩니다.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Hub 파일</h3>
+          <button class="btn quiet sm" id="btnRefresh">새로고침</button>
+        </div>
+        <div class="files-grid" id="filesGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>김지완 AI 오피스 · 공개 배포판 2026-11-30 16:48 KST</span>
+    <span class="foot-dot">·</span>
+    <a href="https://github.com/kimgemji/Hub" target="_blank" rel="noreferrer noopener">kimgemji/Hub</a>
+    <span class="foot-dot">·</span>
+    <span>계좌·휴대폰·상세주소·사내 발주 정보는 담지 않았습니다</span>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">확인</h3>
+    <p id="modalBody"></p>
+    <div class="modal-actions">
+      <button class="btn quiet" id="modalCancel">취소</button>
+      <button class="btn primary" id="modalOk">커밋</button>
+    </div>
+  </div>
+</div>
+
+<noscript><p style="padding:24px;text-align:center">이 화면은 자바스크립트가 필요합니다.</p></noscript>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
