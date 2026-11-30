@@ -442,7 +442,9 @@
 
     var pend = pendingOf(roomId).filter(function (m) { return !ids[m.id]; }).map(function (m) {
       var v = toView(m);
-      v.pending = !m.failed;
+      v.unsent = !!m.queued;          /* 아직 Hub로 보내지 못한 글 */
+      v.sendNote = m.sendNote || "Hub 연결 후 전송";
+      v.pending = !m.failed && !m.queued;
       v.failed = !!m.failed;
       v.local = true;
       v.error = m.error || null;
@@ -467,13 +469,15 @@
   function syncLabel() {
     var roomId = state.roomId;
     var pend = pendingOf(roomId);
-    var waiting = pend.filter(function (m) { return !m.failed; }).length;
+    var waiting = pend.filter(function (m) { return !m.failed && !m.queued; }).length;
+    var queued = pend.filter(function (m) { return m.queued; }).length;
     var failed = pend.filter(function (m) { return m.failed; }).length;
     if (!state.token) {
       var local = BASE.meta.masked && !isLive ? "공개용 · 금액 비공개" : "로컬 스냅샷";
       return { kind: "local", text: pend.length ? local + " · 전송 대기 " + pend.length + "건" : local };
     }
     if (waiting) return { kind: "pending", text: "Hub 전송 중 " + waiting + "건" };
+    if (queued) return { kind: "pending", text: "전송 대기 " + queued + "건" };
     if (failed) return { kind: "error", text: "전송 실패 " + failed + "건" };
     var c = state.chat[roomId];
     if (state.loading[roomId]) return { kind: "loading", text: "Hub에서 읽는 중…" };
@@ -679,6 +683,9 @@
     renderMessages();
 
     if (!state.token) {
+      updatePending(roomId, msg.id, { queued: true, sendNote: "Hub 연결 후 전송" });
+      applyRoomData(roomId, (state.chat[roomId] && state.chat[roomId].data) || emptyRoom(roomId));
+      renderMessages();
       paintSync();
       toast(BASE.meta.masked && !isLive
         ? "공개용 화면입니다. ⚙️ 연결 탭에서 토큰을 넣으면 이 방의 Hub 파일로 전송됩니다. (지금은 이 브라우저에만 남겼습니다)"
@@ -740,7 +747,7 @@
     if (!m) return;
     if (!state.token) { toast("먼저 토큰을 연결해 주세요.", true); return; }
     if (state.sending[roomId]) return;
-    updatePending(roomId, id, { failed: false, error: null });
+    updatePending(roomId, id, { failed: false, queued: false, error: null });
     applyRoomData(roomId, (state.chat[roomId] && state.chat[roomId].data) || emptyRoom(roomId));
     renderMessages();
     state.sending[roomId] = true;
@@ -776,13 +783,13 @@
     var roomId = state.roomId;
     var msg = {
       id: uid(), sender: "지완", role: "user", text: text, at: kstNow().dt,
-      kind: kindOf(text), mentions: parseMentions(text), failed: true, error: "로컬에만 남김"
+      kind: kindOf(text), mentions: parseMentions(text)
     };
     ta.value = "";
     autoGrow(ta);
     updateKindChip();
     addPending(roomId, msg);
-    updatePending(roomId, msg.id, { failed: true, error: "로컬에만 남김" });
+    updatePending(roomId, msg.id, { queued: true, sendNote: "로컬에만 남김" });
     applyRoomData(roomId, (state.chat[roomId] && state.chat[roomId].data) || emptyRoom(roomId));
     renderMessages(); renderMap(); paintSync();
     toast("이 브라우저에만 남겼습니다. Hub로 보내려면 말풍선의 '다시 전송'을 누르세요.");
@@ -1070,6 +1077,12 @@
 
       var foot = h("div", "msg-foot");
       if (m.pending) foot.appendChild(h("span", "srcchip chip-pending", "⏳ Hub 전송 중…"));
+      if (m.unsent) {
+        var q = h("button", "srcchip chip-pending", "🔒 " + (m.sendNote || "Hub 연결 후 전송") + " · 눌러서 보내기");
+        q.type = "button";
+        q.addEventListener("click", function () { retryMessage(state.roomId, m.id); });
+        foot.appendChild(q);
+      }
       if (m.failed) {
         var retry = h("button", "srcchip chip-failed", "⚠ " + (m.error || "전송 실패") + " · 다시 전송");
         retry.type = "button";
