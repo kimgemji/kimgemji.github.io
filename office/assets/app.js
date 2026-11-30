@@ -1670,9 +1670,9 @@
     var asof = $("#frAsOf");
     if (asof) {
       if (frLive.on && frLive.status) {
-        asof.textContent = "Hub 최신 · " + (frLive.status.generated_at || "") + " · " + (frLive.status.day || "");
+        asof.textContent = "Hub 최신 · " + (frLive.status.generated_at || "") + " KST";
       } else if (f && f.generatedAt) {
-        asof.textContent = "스냅샷 · " + f.generatedAt + " · " + (f.day || "");
+        asof.textContent = "스냅샷 · " + f.generatedAt + " KST";
       } else {
         asof.textContent = "미확인";
       }
