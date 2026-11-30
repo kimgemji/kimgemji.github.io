@@ -1155,6 +1155,7 @@
     renderRailFiles();
     renderMap();
     saveRooms();
+    updateKindChip();   /* 방을 바꾸면 입력창 힌트도 그 방 파일로 바꾼다 */
   }
 
   /* ── 입력창 도우미 ────────────────────────────────── */
