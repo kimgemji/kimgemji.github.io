@@ -1,5 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /daiso-ranking/admin/
+Disallow: /daiso-ranking/search/
 Sitemap: https://kimgemji.github.io/sitemap.xml
 Sitemap: https://kimgemji.github.io/dalbit/sitemap.xml
 Sitemap: https://kimgemji.github.io/yakguk/sitemap.xml
+Sitemap: https://kimgemji.github.io/daiso-ranking/sitemap.xml
