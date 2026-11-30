@@ -179,6 +179,13 @@ window.OFFICE_DATA = {
           time: "",
           tone: "note",
           text: "금액과 개인 일정은 공개 페이지에 남기지 않습니다. 연결하지 않은 상태에서는 ***처럼 가려진 값만 보입니다."
+        },
+        {
+          who: "김지",
+          tag: "PICKLE",
+          time: "",
+          tone: "note",
+          text: "연결하면 이 방에서 바로 말을 걸 수 있습니다. 보낸 말은 비공개 Hub의 office/rooms/kimji.json 에 쌓이고, @김지 처럼 태그하면 담당자 오더가 orders/ 에 함께 남습니다."
         }
       ]
     },
@@ -257,6 +264,13 @@ window.OFFICE_DATA = {
           time: "",
           tone: "note",
           text: "이 버전은 두 가지로 돌아갑니다. ① 토큰 없이 보이는 가림 스냅샷 ② GitHub 토큰을 넣으면 비공개 Hub의 실제 내역을 읽고 커밋. 토큰은 이 브라우저에만 저장됩니다."
+        },
+        {
+          who: "수리사",
+          tag: "FIX",
+          time: "",
+          tone: "ok",
+          text: "회의실을 양방향 채팅으로 바꿨습니다. 방마다 office/rooms/{방}.json 으로 나눠 저장하고, 보낼 때 SHA가 어긋나면 최신 파일을 다시 받아 합친 뒤 재시도합니다. @김지·@금지·@GPT·@수리사 칩으로 멘션을 넣으면 오더로 분류되어 orders/ 에 담당자 지정 오더까지 남습니다."
         }
       ]
     },
@@ -328,6 +342,7 @@ window.OFFICE_DATA = {
 
   hubFilesLocked: true,
   hubFiles: {
+    "office/rooms": [],
     notes: [],
     orders: [],
     results: []

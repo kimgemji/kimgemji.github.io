@@ -74,7 +74,7 @@
       <div class="hq-foot">
         <span>🟢 모든 방은 이 브라우저에서 열립니다</span>
         <span>·</span>
-        <span>오더·메모는 방 하단에서 작성하고, Hub 연결 시 바로 커밋됩니다</span>
+        <span>보낸 말은 <code>office/rooms/{방}.json</code> 에 쌓이고, <code>@김지</code> 처럼 태그하면 <code>orders/</code> 에도 담당자 오더가 함께 남습니다</span>
       </div>
     </section>
 
@@ -90,8 +90,14 @@
             <div class="roomhead-text">
               <h2 id="roomName">김지방</h2>
               <p id="roomRole">지완 님 전용 피클 · 실행과 기록</p>
+              <div class="room-agents" id="roomAgents"></div>
             </div>
-            <span class="onchip" id="roomOn">ON · 실행중</span>
+            <div class="roomhead-actions">
+              <span class="onchip" id="roomOn">ON · 실행중</span>
+              <span class="synchip" id="roomSync" data-state="local"><i></i><span id="roomSyncText">로컬 스냅샷</span></span>
+              <button class="btn quiet sm" id="btnRoomRefresh" type="button" title="kimgemji/Hub 에서 이 방의 최신 채팅을 다시 읽어옵니다">🔄 새로고침</button>
+              <button class="btn quiet sm" id="btnAutoPoll" type="button" aria-pressed="false" title="20초마다 이 방의 새 메시지를 확인합니다">⏱ 자동 20초</button>
+            </div>
           </div>
 
           <div class="roombody" id="roomBody">
@@ -101,19 +107,23 @@
 
           <div class="composer">
             <div class="composer-top">
-              <div class="seg" id="kindSeg" role="group" aria-label="작성 종류">
-                <button class="is-on" data-kind="order">오더</button>
-                <button data-kind="note">메모</button>
+              <div class="mentions" id="mentionChips" role="group" aria-label="멘션 넣기">
+                <span class="mentions-label">멘션</span>
+                <button class="mchip" type="button" data-mention="김지">@김지</button>
+                <button class="mchip" type="button" data-mention="금지">@금지</button>
+                <button class="mchip" type="button" data-mention="GPT">@GPT</button>
+                <button class="mchip" type="button" data-mention="수리사">@수리사</button>
               </div>
-              <span class="hint" id="composerHint">orders/ 에 커밋됩니다</span>
+              <span class="hint" id="composerHint">Enter 로 전송 → office/rooms/kimji.json</span>
             </div>
-            <label class="sr-only" for="composerText">새 오더 또는 메모</label>
-            <textarea id="composerText" rows="3" placeholder="새 오더나 메모를 적어 주세요. (Ctrl+Enter 로 방에 남기기)"></textarea>
+            <label class="sr-only" for="composerText">방에 보낼 메시지</label>
+            <textarea id="composerText" rows="3" placeholder="하고 싶은 말을 적고 Enter. (@김지 처럼 태그하면 오더로 분류되어 orders/ 에도 담당자 오더가 남습니다 · Shift+Enter 줄바꿈)"></textarea>
             <div class="composer-actions">
-              <button class="btn ghost" id="btnPost">방에 남기기</button>
-              <button class="btn primary" id="btnCommit">📮 Hub에 커밋</button>
-              <button class="btn quiet" id="btnCopy">복사</button>
-              <button class="btn quiet" id="btnSave">.md 저장</button>
+              <button class="btn primary" id="btnSend" type="button">전송 (Hub)</button>
+              <button class="btn ghost" id="btnPost" type="button">로컬에만</button>
+              <button class="btn quiet" id="btnCopy" type="button">복사</button>
+              <button class="btn quiet" id="btnSave" type="button">.md 저장</button>
+              <span class="kindchip" id="kindChip" data-kind="chat">채팅</span>
             </div>
           </div>
         </div>
@@ -300,7 +310,8 @@
           <div class="panel-head"><h3>연결되면 되는 일</h3></div>
           <ul class="notes">
             <li>비공개 저장소의 <code>office/assets/data.js</code> 를 읽어 <b>실제 수익·잔액·일정·프로젝트</b>로 화면을 다시 그립니다.</li>
-            <li>회의실 하단에서 쓴 <b>오더</b>를 <code>orders/</code>에, <b>메모</b>를 <code>notes/</code>에 커밋합니다.</li>
+            <li>회의실에서 보낸 말을 <code>office/rooms/{방}.json</code> 에 append 커밋하고, 다시 읽어 화면에 채웁니다.</li>
+            <li><code>@김지</code>·<code>@금지</code>·<code>@GPT</code>·<code>@수리사</code> 를 넣으면 <code>kind:"order"</code> 로 저장되고 <code>orders/</code> 에 <b>Assignee</b> 지정 오더가 함께 커밋됩니다.</li>
             <li>notes/ · orders/ · results/ 최신 파일을 읽어 와 목록에 보여 줍니다.</li>
             <li>커밋에는 작성자와 시각이 남습니다. 되돌리려면 커밋을 revert 하면 됩니다.</li>
             <li>토큰이 없어도 <b>복사</b>와 <b>.md 저장</b>은 그대로 됩니다.</li>
@@ -328,17 +339,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-<div class="modal" id="modal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <h3 id="modalTitle">확인</h3>
-    <p id="modalBody"></p>
-    <div class="modal-actions">
-      <button class="btn quiet" id="modalCancel">취소</button>
-      <button class="btn primary" id="modalOk">커밋</button>
-    </div>
-  </div>
-</div>
 
 <noscript><p style="padding:24px;text-align:center">이 화면은 자바스크립트가 필요합니다.</p></noscript>
 <script src="assets/data.js"></script>
