@@ -130,13 +130,21 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* 저장 불가 시 무시 */ }
   }
 
-  function loadToken() {
-    try { return localStorage.getItem(LS_TOKEN) || null; } catch (e) { return null; }
+  /* 토큰 보관: 기본은 sessionStorage(이 탭만, 탭을 닫으면 사라짐).
+     '이 브라우저에 기억'을 켠 경우에만 localStorage. kimgemji.github.io 는 다른 페이지(광고 스크립트가 있는
+     루트 사이트 등)와 같은 출처라 localStorage 는 그 페이지들도 읽을 수 있기 때문이다. */
+  function tokenRemembered() {
+    try { return !!localStorage.getItem(LS_TOKEN); } catch (e) { return false; }
   }
-  function saveToken(t) {
+  function loadToken() {
+    try { return sessionStorage.getItem(LS_TOKEN) || localStorage.getItem(LS_TOKEN) || null; } catch (e) { return null; }
+  }
+  function saveToken(t, remember) {
     try {
-      if (t) localStorage.setItem(LS_TOKEN, t);
-      else localStorage.removeItem(LS_TOKEN);
+      localStorage.removeItem(LS_TOKEN);
+      sessionStorage.removeItem(LS_TOKEN);
+      if (t && remember) localStorage.setItem(LS_TOKEN, t);
+      else if (t) sessionStorage.setItem(LS_TOKEN, t);
     } catch (e) { /* noop */ }
   }
 
@@ -1999,7 +2007,7 @@
     var typed = input.value.trim();
     if (typed) {
       state.token = typed;
-      saveToken(typed);
+      saveToken(typed, !!($("#tokenRemember") && $("#tokenRemember").checked));
     } else if (!state.token) {
       setStatus("err", "토큰을 입력해 주세요. github.com → Settings → Developer settings → Fine-grained tokens 에서 만들 수 있습니다.");
       return;
@@ -2211,6 +2219,15 @@
     loadRooms();
     loadChatLocal();
     state.token = loadToken();
+    if ($("#tokenRemember")) {
+      $("#tokenRemember").checked = tokenRemembered();
+      $("#tokenRemember").addEventListener("change", function () {
+        if (state.token) {
+          saveToken(state.token, this.checked);
+          toast(this.checked ? "이 브라우저에 기억합니다 (localStorage)." : "이 탭에서만 씁니다 — 탭을 닫으면 토큰이 지워집니다.");
+        }
+      });
+    }
     if ($("#badgeTotal")) $("#badgeTotal").textContent = won(D.summary.total);
 
     applyRoomData(state.roomId, emptyRoom(state.roomId));

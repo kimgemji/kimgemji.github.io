@@ -1735,3 +1735,5 @@ body.is-live .public-note { display: none; }
 @media (max-width: 720px) {
   #view-boss .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.field-note.remember { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.field-note.remember input { margin-top: 2px; accent-color: var(--brown); }
